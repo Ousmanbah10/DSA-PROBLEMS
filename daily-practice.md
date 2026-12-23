@@ -45,3 +45,60 @@ assert count_target_subarrays([0, 0, 0], 0) == 6
 assert count_target_subarrays([], 4) == 0
 assert count_target_subarrays([-1, -1, 1], -1) == 3
 ```
+
+
+## 2026-12-23 — Longest stable sensor interval
+
+**Pattern:** Sliding window + monotonic deques  
+**Difficulty:** Medium
+
+Given integer sensor readings and a nonnegative tolerance, return the length of the longest contiguous interval in which the maximum reading minus the minimum reading is at most the tolerance. Return zero for an empty list.
+
+Example: `readings = [4, 7, 5, 6, 10], tolerance = 2` → `3` (the interval [7, 5, 6]).
+
+### Approach
+
+Maintain two deques of indices: one with decreasing readings for the maximum and one with increasing readings for the minimum. Extend the right boundary and discard dominated indices. While the difference exceeds the tolerance, advance the left boundary and remove expired indices. Every valid window ending at the current right boundary is no longer than the maintained window, so track its maximum length.
+
+```python
+from collections import deque
+
+
+def longest_stable_interval(readings: list[int], tolerance: int) -> int:
+    maxima, minima = deque(), deque()
+    left = best = 0
+
+    for right, value in enumerate(readings):
+        while maxima and readings[maxima[-1]] <= value:
+            maxima.pop()
+        while minima and readings[minima[-1]] >= value:
+            minima.pop()
+        maxima.append(right)
+        minima.append(right)
+
+        while readings[maxima[0]] - readings[minima[0]] > tolerance:
+            if maxima[0] == left:
+                maxima.popleft()
+            if minima[0] == left:
+                minima.popleft()
+            left += 1
+
+        best = max(best, right - left + 1)
+
+    return best
+```
+
+### Complexity
+
+- Time: **O(n)**, since each index enters and leaves each deque at most once.
+- Space: **O(n)** in the worst case.
+
+### Edge cases
+
+```python
+assert longest_stable_interval([4, 7, 5, 6, 10], 2) == 3
+assert longest_stable_interval([], 0) == 0
+assert longest_stable_interval([3, 3, 3], 0) == 3
+assert longest_stable_interval([-5, -2, -4], 3) == 3
+assert longest_stable_interval([1, 9, 1], 0) == 1
+```
