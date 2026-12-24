@@ -102,3 +102,57 @@ assert longest_stable_interval([3, 3, 3], 0) == 3
 assert longest_stable_interval([-5, -2, -4], 3) == 3
 assert longest_stable_interval([1, 9, 1], 0) == 1
 ```
+
+
+## 2026-12-24 — Nearest charging station along a blocked corridor
+
+**Pattern:** Multi-source breadth-first search (BFS)  
+**Difficulty:** Medium
+
+A corridor is represented by a list of integers: `0` marks a charging station, `1` marks an ordinary position, and `-1` marks a blocked position. Moving one position left or right costs one step; blocked positions cannot be entered or crossed. Return a list containing the minimum number of steps from each position to any reachable station, or -1 if no station is reachable (including blocked positions).
+
+Example: `[1, 0, 1, 1, -1, 1, 1, 0]` → `[1, 0, 1, 2, -1, 2, 1, 0]`.
+
+### Approach
+
+Treat each accessible position as a vertex connected to its accessible neighbors. Initialize a queue with every station at distance zero. Expand the queue in increasing distance order, assigning each unvisited accessible neighbor its parent's distance plus one. Because all moves cost one and all stations start together, the first visit to a position gives its minimum distance to any station.
+
+```python
+from collections import deque
+
+
+def nearest_station(corridor: list[int]) -> list[int]:
+    n = len(corridor)
+    distances = [-1] * n
+    queue = deque()
+
+    for i, value in enumerate(corridor):
+        if value == 0:
+            distances[i] = 0
+            queue.append(i)
+
+    while queue:
+        i = queue.popleft()
+        for j in (i - 1, i + 1):
+            if 0 <= j < n and corridor[j] != -1 and distances[j] == -1:
+                distances[j] = distances[i] + 1
+                queue.append(j)
+
+    return distances
+```
+
+### Complexity
+
+- Time: **O(n)**, because each position is scanned once and enqueued at most once, with at most two neighbors examined per dequeue.
+- Space: **O(n)** for the output and up to O(n) auxiliary space for the queue.
+
+### Edge cases
+
+```python
+assert nearest_station([1, 0, 1, 1, -1, 1, 1, 0]) == [1, 0, 1, 2, -1, 2, 1, 0]
+assert nearest_station([]) == []
+assert nearest_station([1, -1, 1]) == [-1, -1, -1]
+assert nearest_station([0, -1, 1]) == [0, -1, -1]
+assert nearest_station([0, 1, 1, 1, 0]) == [0, 1, 2, 1, 0]
+assert nearest_station([0, 0]) == [0, 0]
+```
