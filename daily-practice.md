@@ -156,3 +156,57 @@ assert nearest_station([0, -1, 1]) == [0, -1, -1]
 assert nearest_station([0, 1, 1, 1, 0]) == [0, 1, 2, 1, 0]
 assert nearest_station([0, 0]) == [0, 0]
 ```
+
+
+## 2026-12-25 — Minimum capacity for ordered supply deliveries
+
+**Pattern:** Binary search on the answer  
+**Difficulty:** Medium
+
+A sequence of supply crates has positive integer weights. A truck must deliver all crates in their original order, using at most `days` trips. Each trip carries a contiguous group of crates whose total weight cannot exceed the truck's capacity. Given the weights and a positive integer `days`, find the smallest integer capacity that makes delivery possible. Return zero if there are no crates.
+
+Example: `weights = [3, 1, 4, 2, 5], days = 3` → `6`, using groups [3, 1], [4, 2], [5].
+
+### Approach
+
+The capacity must be at least the heaviest crate and at most the sum of all weights. For a proposed capacity, greedily load as many consecutive crates as possible before starting another trip. This minimizes the number of trips: no other first trip can cover more crates, and the same reasoning applies to the remaining crates. If a capacity is feasible, every larger capacity is also feasible. Binary search for the first feasible capacity.
+
+```python
+def minimum_capacity(weights: list[int], days: int) -> int:
+    if not weights:
+        return 0
+
+    def feasible(capacity: int) -> bool:
+        trips, load = 1, 0
+        for weight in weights:
+            if load + weight > capacity:
+                trips += 1
+                load = 0
+            load += weight
+        return trips <= days
+
+    left, right = max(weights), sum(weights)
+    while left < right:
+        mid = (left + right) // 2
+        if feasible(mid):
+            right = mid
+        else:
+            left = mid + 1
+    return left
+```
+
+### Complexity
+
+- Time: **O(n log(S - M + 2))**, where n is the number of crates, S is their total weight and M is the maximum weight. Each feasibility check scans the list once.
+- Space: **O(1)** auxiliary space.
+
+### Edge cases
+
+```python
+assert minimum_capacity([3, 1, 4, 2, 5], 3) == 6
+assert minimum_capacity([], 2) == 0
+assert minimum_capacity([7], 1) == 7
+assert minimum_capacity([2, 3, 4], 1) == 9
+assert minimum_capacity([2, 3, 4], 5) == 4
+assert minimum_capacity([5, 5, 5, 5], 2) == 10
+```
