@@ -210,3 +210,50 @@ assert minimum_capacity([2, 3, 4], 1) == 9
 assert minimum_capacity([2, 3, 4], 5) == 4
 assert minimum_capacity([5, 5, 5, 5], 2) == 10
 ```
+
+
+## 2026-12-26 — Maximum reward from non-overlapping maintenance jobs
+
+**Pattern:** Dynamic programming + binary search  
+**Difficulty:** Medium
+
+Each maintenance job is represented by a tuple `(start, end, reward)`, where start < end and reward is a nonnegative integer. A technician can perform only one job at a time, but a job may begin exactly when another ends. Return the maximum total reward obtainable by selecting compatible jobs. Selecting no jobs is allowed.
+
+Example: `jobs = [(1, 4, 6), (3, 5, 8), (4, 7, 7), (7, 9, 4)]` → `17`, by selecting the first, third and fourth jobs.
+
+### Approach
+
+Sort jobs by ending time. Let dp[i] be the maximum reward obtainable from the first i sorted jobs. For each job, binary search the earlier ending times to find how many jobs end no later than its start. Either skip the current job and keep dp[i-1], or take it and add its reward to the optimal compatible prefix. These two choices cover every feasible selection.
+
+```python
+from bisect import bisect_right
+
+
+def maximum_reward(jobs: list[tuple[int, int, int]]) -> int:
+    ordered = sorted(jobs, key=lambda job: job[1])
+    ends = [end for _, end, _ in ordered]
+    dp = [0] * (len(ordered) + 1)
+
+    for i, (start, end, reward) in enumerate(ordered):
+        compatible = bisect_right(ends, start, 0, i)
+        dp[i + 1] = max(dp[i], reward + dp[compatible])
+
+    return dp[-1]
+```
+
+### Complexity
+
+- Time: **O(n log n)** for sorting and n binary searches.
+- Space: **O(n)** auxiliary space for the sorted copy, ending times and DP array.
+
+### Edge cases
+
+```python
+assert maximum_reward([(1, 4, 6), (3, 5, 8), (4, 7, 7), (7, 9, 4)]) == 17
+assert maximum_reward([]) == 0
+assert maximum_reward([(2, 3, 5)]) == 5
+assert maximum_reward([(0, 3, 4), (1, 3, 9), (2, 3, 6)]) == 9
+assert maximum_reward([(2, 4, 3), (0, 2, 5)]) == 8
+assert maximum_reward([(0, 5, 20), (0, 2, 6), (2, 5, 7)]) == 20
+assert maximum_reward([(0, 1, 0)]) == 0
+```
