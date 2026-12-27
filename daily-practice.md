@@ -257,3 +257,96 @@ assert maximum_reward([(2, 4, 3), (0, 2, 5)]) == 8
 assert maximum_reward([(0, 5, 20), (0, 2, 6), (2, 5, 7)]) == 20
 assert maximum_reward([(0, 1, 0)]) == 0
 ```
+
+
+## 2026-12-27 — When a cable network becomes fully connected
+
+**Pattern:** Union find (disjoint set union)  
+**Difficulty:** Medium
+
+A mountain rescue team is wiring together `n` huts, numbered from `0` to `n - 1`. Cables are installed one at a time in the order given by `cables`, where each pair `(a, b)` joins huts `a` and `b` in both directions. A cable is redundant if its two huts could already reach each other, directly or through other huts, before it was installed.
+
+Return a tuple `(installed, redundant)`, where `installed` is the smallest number of cables after which every hut can reach every other hut, and `redundant` is how many of those installed cables were redundant. Return `(-1, -1)` if the huts are never all connected. A single hut is connected before any cable is installed.
+
+### Examples
+
+- Input: `n = 5, cables = [(0, 1), (2, 3), (1, 0), (1, 2), (0, 3), (3, 4), (4, 0)]`  
+  Output: `(6, 2)`. The sixth cable brings in hut 4. The third and fifth cables joined huts that were already connected.
+- Input: `n = 4, cables = [(0, 1), (1, 2), (2, 0)]`  
+  Output: `(-1, -1)`. Hut 3 is never reached.
+
+### Constraints
+
+- `1 <= n <= 100_000`
+- `0 <= len(cables) <= 200_000`
+- `0 <= a, b < n`; repeated cables and cables from a hut to itself may appear.
+
+### Approach
+
+Keep each connected group of huts as a tree in a union-find structure, with the root identifying the group. Initially there are `n` groups. For each cable, find the roots of its two huts:
+
+- If the roots differ, merge the groups and reduce the group count by one.
+- If the roots match, the huts were already connected, so the cable is redundant.
+
+The network first becomes fully connected at the moment the group count reaches one, so the scan can stop there. Attaching the smaller group beneath the larger one and shortening paths during each lookup keeps the trees shallow.
+
+There is also a useful check on the answer: connecting `n` huts always takes exactly `n - 1` merges, so `redundant = installed - (n - 1)` whenever the network becomes connected.
+
+```python
+def connect_huts(n: int, cables: list[tuple[int, int]]) -> tuple[int, int]:
+    if n == 1:
+        return 0, 0
+
+    parent = list(range(n))
+    size = [1] * n
+
+    def find(hut: int) -> int:
+        while parent[hut] != hut:
+            parent[hut] = parent[parent[hut]]
+            hut = parent[hut]
+        return hut
+
+    groups = n
+    redundant = 0
+
+    for installed, (a, b) in enumerate(cables, start=1):
+        root_a, root_b = find(a), find(b)
+        if root_a == root_b:
+            redundant += 1
+            continue
+
+        if size[root_a] < size[root_b]:
+            root_a, root_b = root_b, root_a
+        parent[root_b] = root_a
+        size[root_a] += size[root_b]
+        groups -= 1
+
+        if groups == 1:
+            return installed, redundant
+
+    return -1, -1
+```
+
+### Complexity
+
+- Time: **O(n + m α(n))**, where m is the number of cables and α is the inverse Ackermann function, which is effectively constant in practice.
+- Space: **O(n)** for the parent and size arrays.
+
+### Edge cases
+
+- One hut needs no cables, so any cables supplied are ignored.
+- With several huts and no cables, the network is never connected.
+- A cable from a hut to itself, or a repeat of an earlier cable, is redundant.
+- Cables installed after the network is connected do not affect the result.
+
+### Test cases
+
+```python
+assert connect_huts(5, [(0, 1), (2, 3), (1, 0), (1, 2), (0, 3), (3, 4), (4, 0)]) == (6, 2)
+assert connect_huts(4, [(0, 1), (1, 2), (2, 0)]) == (-1, -1)
+assert connect_huts(1, []) == (0, 0)
+assert connect_huts(1, [(0, 0)]) == (0, 0)
+assert connect_huts(3, []) == (-1, -1)
+assert connect_huts(2, [(0, 0), (0, 1), (1, 0)]) == (2, 1)
+assert connect_huts(4, [(0, 1), (2, 3), (1, 2)]) == (3, 0)
+```
