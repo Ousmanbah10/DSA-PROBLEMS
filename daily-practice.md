@@ -350,3 +350,94 @@ assert connect_huts(3, []) == (-1, -1)
 assert connect_huts(2, [(0, 0), (0, 1), (1, 0)]) == (2, 1)
 assert connect_huts(4, [(0, 1), (2, 3), (1, 2)]) == (3, 0)
 ```
+
+
+## 2026-12-28 — Shortest distinguishing call sign prefixes
+
+**Pattern:** Trie (prefix tree)  
+**Difficulty:** Medium
+
+A radio dispatcher selects a crew by typing the start of its call sign. The console locks onto a crew as soon as the typed text is a prefix of exactly one call sign. If a complete call sign is also the beginning of a longer one, no prefix singles it out, so the dispatcher types it in full and confirms it.
+
+Given a list of distinct call signs, return a list holding the text the dispatcher must type for each one, in the original order. This is the shortest prefix that belongs to no other call sign, or the whole call sign if no such prefix exists.
+
+### Examples
+
+- Input: `call_signs = ["falcon", "fable", "raven", "rave", "otter"]`  
+  Output: `["fal", "fab", "raven", "rave", "o"]`. The prefix `"fa"` fits two crews, so a third letter is needed. Every prefix of `"rave"` also begins `"raven"`, so it is typed in full.
+- Input: `call_signs = ["delta"]`  
+  Output: `["d"]`. With only one crew, a single letter is enough.
+
+### Constraints
+
+- `0 <= len(call_signs) <= 50_000`
+- Each call sign is a nonempty string of lowercase English letters, and all call signs are distinct.
+- The total length of all call signs is at most `200_000`.
+
+### Approach
+
+Insert every call sign into a trie. Each node represents one prefix and stores how many call signs pass through it, which is exactly the number of call signs that begin with that prefix.
+
+To find the answer for a call sign, walk down the trie one letter at a time:
+
+- If the node's count is one, the current prefix belongs to this call sign alone. Counts never increase on the way down, and this is the first node with a count of one, so the prefix is the shortest possible.
+- If the walk ends without finding such a node, the call sign is a prefix of another one, so return it in full.
+
+Comparing every pair of call signs would repeat the same letter comparisons many times. The trie shares that work, visiting each letter once while building and at most once while searching.
+
+```python
+class TrieNode:
+    __slots__ = ("children", "count")
+
+    def __init__(self) -> None:
+        self.children: dict[str, "TrieNode"] = {}
+        self.count = 0
+
+
+def distinguishing_prefixes(call_signs: list[str]) -> list[str]:
+    root = TrieNode()
+
+    for call_sign in call_signs:
+        node = root
+        for letter in call_sign:
+            if letter not in node.children:
+                node.children[letter] = TrieNode()
+            node = node.children[letter]
+            node.count += 1
+
+    def shortest_prefix(call_sign: str) -> str:
+        node = root
+        for length, letter in enumerate(call_sign, start=1):
+            node = node.children[letter]
+            if node.count == 1:
+                return call_sign[:length]
+        return call_sign
+
+    return [shortest_prefix(call_sign) for call_sign in call_signs]
+```
+
+### Complexity
+
+Let S be the total number of letters across all call signs.
+
+- Time: **O(S)** expected, using hash map lookups for child nodes.
+- Space: **O(S)** for the trie in the worst case, when few prefixes are shared, and for the returned prefixes.
+
+### Edge cases
+
+- An empty list produces an empty result.
+- A single call sign always needs just its first letter.
+- A call sign that begins another one is returned in full.
+- Call signs that differ only in their last letter also need every letter.
+
+### Test cases
+
+```python
+assert distinguishing_prefixes(["falcon", "fable", "raven", "rave", "otter"]) == ["fal", "fab", "raven", "rave", "o"]
+assert distinguishing_prefixes([]) == []
+assert distinguishing_prefixes(["delta"]) == ["d"]
+assert distinguishing_prefixes(["a", "ab", "abc"]) == ["a", "ab", "abc"]
+assert distinguishing_prefixes(["north", "south", "east"]) == ["n", "s", "e"]
+assert distinguishing_prefixes(["unita", "unitb"]) == ["unita", "unitb"]
+assert distinguishing_prefixes(["kite", "kitchen", "king"]) == ["kite", "kitc", "kin"]
+```
