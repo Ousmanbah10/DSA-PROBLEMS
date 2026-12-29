@@ -441,3 +441,122 @@ assert distinguishing_prefixes(["north", "south", "east"]) == ["n", "s", "e"]
 assert distinguishing_prefixes(["unita", "unitb"]) == ["unita", "unitb"]
 assert distinguishing_prefixes(["kite", "kitchen", "king"]) == ["kite", "kitc", "kin"]
 ```
+
+
+## 2026-12-29 — Heaviest steady section of a hanging mobile
+
+**Pattern:** Binary tree + postorder traversal  
+**Difficulty:** Medium
+
+A sculptor builds a hanging mobile in the shape of a binary tree. Each node is an ornament with a positive integer weight, and up to two smaller sections hang from its left and right sides. A section consists of an ornament together with everything hanging below it, and an empty side weighs zero.
+
+An ornament is level if the total weights hanging from its left and right sides differ by at most `tolerance`. A section is steady if every ornament in it is level. Given the root of the mobile and a nonnegative integer `tolerance`, return the total weight of the heaviest steady section, or zero if the mobile is empty.
+
+### Examples
+
+Both examples use this mobile:
+
+```text
+        2
+      /   \
+     3     1
+    / \   /
+   4   5 6
+```
+
+- Input: the mobile above, `tolerance = 2`  
+  Output: `12`. The section headed by 3 is steady because its sides weigh 4 and 5. The ornament with weight 1 has sides weighing 6 and 0, so neither its section nor the whole mobile is steady.
+- Input: the mobile above, `tolerance = 6`  
+  Output: `21`. The sides of the root weigh 12 and 7, and every other ornament is level too, so the whole mobile is steady.
+
+### Constraints
+
+- The mobile contains between `0` and `100_000` ornaments.
+- The height of the mobile is at most `500`.
+- `1 <= weight <= 10_000`
+- `0 <= tolerance <= 1_000_000_000`
+
+### Approach
+
+Whether a section is steady depends on facts about its two sides, so process both sides before the ornament that holds them. This is a postorder traversal. For each section, return two values:
+
+- its total weight, which is the ornament's weight plus the weights of both sides;
+- whether it is steady, which requires both sides to be steady and their weights to differ by at most `tolerance`.
+
+Whenever a section is steady, compare its total weight with the best found so far. An empty side has weight zero and counts as steady, which handles missing children without special cases.
+
+The total weight must be returned even for an unsteady section, because the ornaments above it still need that weight. Recomputing the weights separately at every ornament could take quadratic time in a tall, narrow mobile, while returning both values together visits each ornament only once.
+
+```python
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass
+class Ornament:
+    weight: int
+    left: Ornament | None = None
+    right: Ornament | None = None
+
+
+def heaviest_steady_section(root: Ornament | None, tolerance: int) -> int:
+    heaviest = 0
+
+    def inspect(ornament: Ornament | None) -> tuple[int, bool]:
+        nonlocal heaviest
+        if ornament is None:
+            return 0, True
+
+        left_weight, left_steady = inspect(ornament.left)
+        right_weight, right_steady = inspect(ornament.right)
+
+        total = ornament.weight + left_weight + right_weight
+        is_level = abs(left_weight - right_weight) <= tolerance
+        steady = left_steady and right_steady and is_level
+
+        if steady:
+            heaviest = max(heaviest, total)
+        return total, steady
+
+    inspect(root)
+    return heaviest
+```
+
+### Complexity
+
+- Time: **O(n)**, where n is the number of ornaments, since each one is visited once with constant work.
+- Space: **O(h)** for the recursion stack, where h is the height of the mobile.
+
+### Edge cases
+
+- An empty mobile has no sections, so the answer is zero.
+- A single ornament is always steady because both of its sides weigh zero.
+- With a tolerance of zero, the two sides of every ornament in a steady section must weigh exactly the same.
+- An ornament can be level while its section is not steady, because the problem may lie further down.
+- The heaviest steady section may be a single ornament at the bottom of the mobile.
+
+### Test cases
+
+```python
+mobile = Ornament(
+    2,
+    Ornament(3, Ornament(4), Ornament(5)),
+    Ornament(1, Ornament(6)),
+)
+assert heaviest_steady_section(mobile, 2) == 12
+assert heaviest_steady_section(mobile, 6) == 21
+assert heaviest_steady_section(mobile, 0) == 6
+
+assert heaviest_steady_section(None, 3) == 0
+assert heaviest_steady_section(Ornament(8), 0) == 8
+assert heaviest_steady_section(Ornament(1, Ornament(7), Ornament(7)), 0) == 15
+
+chain = Ornament(1, Ornament(2, Ornament(3)))
+assert heaviest_steady_section(chain, 0) == 3
+assert heaviest_steady_section(chain, 3) == 5
+assert heaviest_steady_section(chain, 5) == 6
+
+level_root = Ornament(1, Ornament(2, Ornament(4)), Ornament(6))
+assert heaviest_steady_section(level_root, 0) == 6
+```
