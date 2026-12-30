@@ -560,3 +560,119 @@ assert heaviest_steady_section(chain, 5) == 6
 level_root = Ornament(1, Ornament(2, Ornament(4)), Ornament(6))
 assert heaviest_steady_section(level_root, 0) == 6
 ```
+
+
+## 2026-12-30 — Start times for an elevator repair crew
+
+**Pattern:** Two heaps + event simulation  
+**Difficulty:** Medium
+
+A building company has `technicians` interchangeable technicians who repair elevators. Each request is a tuple `(arrival, urgency, duration)`: the minute it is reported, how urgent it is, and how many minutes the repair takes. Any technician can handle any request, one at a time, and a repair is never interrupted once it begins.
+
+Whenever a technician is free and requests are waiting, a repair begins immediately. The waiting request with the highest urgency goes first. Ties go to the earlier arrival, and then to the smaller index in `requests`. At any given minute, new arrivals join the waiting list and finished technicians become free before any repair is assigned.
+
+Return a list in which position `i` holds the minute when the repair for `requests[i]` begins. The requests may be given in any order.
+
+### Examples
+
+Both examples use `requests = [(0, 2, 5), (1, 1, 3), (2, 4, 2), (5, 3, 1)]`.
+
+- Input: the requests above, `technicians = 1`  
+  Output: `[0, 8, 5, 7]`. The first repair keeps the only technician busy until minute 5. By then the other three requests are waiting, and they are handled in order of urgency: 4, 3, 1.
+- Input: the requests above, `technicians = 2`  
+  Output: `[0, 1, 4, 5]`. The second technician takes request 1 at minute 1 and request 2 at minute 4. Request 3 arrives at minute 5, just as the first technician becomes free.
+
+### Constraints
+
+- `0 <= len(requests) <= 100_000`
+- `1 <= technicians <= 100_000`
+- `0 <= arrival <= 1_000_000_000`
+- `1 <= urgency <= 1_000_000_000`
+- `1 <= duration <= 1_000_000_000`
+
+### Approach
+
+Two questions come up repeatedly: which waiting request is the most urgent, and which busy technician finishes next? A heap answers each one efficiently.
+
+- `waiting` holds requests that have arrived but not started, keyed by `(-urgency, arrival, index)`. Python's `heapq` is a min-heap, so negating the urgency brings the most urgent request to the top, and the remaining fields apply the tie-breaking rules.
+- `busy` holds the finishing times of repairs in progress. Its size is the number of occupied technicians.
+
+Sort the request indices by arrival, then move a clock from one event to the next. At each stop, add every request that has arrived, release every technician who has finished, and assign waiting requests while someone is free.
+
+After the assignments, nothing can change until the next arrival or the next finishing time. If requests are still waiting, every technician is occupied, so the clock moves to whichever of those two events comes first. If nothing is waiting, a technician becoming free has no effect, so the clock can move straight to the next arrival. Jumping between events keeps the running time independent of how large the time values are.
+
+```python
+from heapq import heappop, heappush
+
+
+def repair_start_times(
+    requests: list[tuple[int, int, int]], technicians: int
+) -> list[int]:
+    by_arrival = sorted(range(len(requests)), key=lambda i: requests[i][0])
+    starts = [0] * len(requests)
+    waiting: list[tuple[int, int, int]] = []
+    busy: list[int] = []
+    upcoming = 0
+    now = 0
+
+    while upcoming < len(by_arrival) or waiting:
+        if not waiting:
+            now = max(now, requests[by_arrival[upcoming]][0])
+        elif upcoming < len(by_arrival):
+            now = min(busy[0], requests[by_arrival[upcoming]][0])
+        else:
+            now = busy[0]
+
+        while upcoming < len(by_arrival):
+            index = by_arrival[upcoming]
+            arrival, urgency, _ = requests[index]
+            if arrival > now:
+                break
+            heappush(waiting, (-urgency, arrival, index))
+            upcoming += 1
+
+        while busy and busy[0] <= now:
+            heappop(busy)
+
+        while waiting and len(busy) < technicians:
+            _, _, index = heappop(waiting)
+            starts[index] = now
+            heappush(busy, now + requests[index][2])
+
+    return starts
+```
+
+### Complexity
+
+- Time: **O(n log n)**, where n is the number of requests. Sorting costs O(n log n), and each request enters and leaves each heap at most once.
+- Space: **O(n)** for the sorted indices, the heaps, and the returned list.
+
+### Edge cases
+
+- With no requests, the result is an empty list.
+- When there are at least as many technicians as requests, every repair begins on arrival.
+- A long quiet period between arrivals is skipped in one step.
+- A less urgent request that has already started keeps its technician, even if a more urgent one arrives a minute later.
+- A request arriving at the exact minute a technician becomes free competes with the requests already waiting.
+
+### Test cases
+
+```python
+requests = [(0, 2, 5), (1, 1, 3), (2, 4, 2), (5, 3, 1)]
+assert repair_start_times(requests, 1) == [0, 8, 5, 7]
+assert repair_start_times(requests, 2) == [0, 1, 4, 5]
+assert repair_start_times(requests, 4) == [0, 1, 2, 5]
+
+assert repair_start_times([], 3) == []
+assert repair_start_times([(9, 1, 4)], 1) == [9]
+
+# Equal urgency: earlier arrival first, then smaller index.
+assert repair_start_times([(2, 5, 1), (1, 5, 1), (0, 1, 4)], 1) == [5, 4, 0]
+assert repair_start_times([(3, 7, 2), (3, 7, 2), (3, 7, 2)], 1) == [3, 5, 7]
+
+# A quiet period, and requests listed out of order.
+assert repair_start_times([(1_000_000_000, 1, 1), (0, 1, 2)], 1) == [1_000_000_000, 0]
+
+# A request arriving as the technician becomes free can go first.
+assert repair_start_times([(0, 1, 4), (1, 2, 3), (4, 9, 2)], 1) == [0, 6, 4]
+```
