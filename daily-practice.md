@@ -676,3 +676,131 @@ assert repair_start_times([(1_000_000_000, 1, 1), (0, 1, 2)], 1) == [1_000_000_0
 # A request arriving as the technician becomes free can go first.
 assert repair_start_times([(0, 1, 4), (1, 2, 3), (4, 9, 2)], 1) == [0, 6, 4]
 ```
+
+
+## 2026-12-31 — Reversing the heavy stretches of a freight train
+
+**Pattern:** Linked list + in-place reversal  
+**Difficulty:** Medium
+
+A freight train is stored as a singly linked list of cars, starting from the car behind the engine. Each car has a label and a weight in tonnes. A car is heavy if its weight is strictly greater than `limit`. A heavy stretch is a group of consecutive heavy cars that cannot be extended in either direction.
+
+The rail yard must reverse the order of the cars within every heavy stretch, while all other cars keep their positions. Given the first car and the integer `limit`, rearrange the train and return its new first car. Relink the existing cars rather than copying labels or weights between them, and use only constant extra space.
+
+### Examples
+
+Both examples use this train, written as label and weight:
+
+```text
+A:10 -> B:55 -> C:60 -> D:20 -> E:70 -> F:52 -> G:58
+```
+
+- Input: the train above, `limit = 50`  
+  Output: `A -> C -> B -> D -> G -> F -> E`. The heavy stretches are B, C and E, F, G, and each one is reversed in place.
+- Input: the train above, `limit = 55`  
+  Output: `A -> B -> C -> D -> E -> F -> G`. Only C, E and G are heavy. None of them are neighbors, so nothing moves. Car B weighs exactly 55 and is not heavy.
+
+### Constraints
+
+- The train contains between `0` and `100_000` cars.
+- `1 <= weight <= 1_000`
+- `0 <= limit <= 1_000`
+
+### Approach
+
+Walk along the train with a pointer named `before`, which marks the last car whose position is final. If the next car is not heavy, it stays where it is, so move `before` onto it.
+
+If the next car is heavy, it begins a stretch. After the reversal it will be the last car of that stretch, so call it `stretch_tail`. While the car after `stretch_tail` is also heavy, move that car to the front of the stretch:
+
+1. Detach it by linking `stretch_tail` to the car that follows it.
+2. Link it to the current front of the stretch, which is `before.next`.
+3. Link `before` to it, making it the new front.
+
+For a stretch B, C, D, the order changes from B, C, D to C, B, D and then to D, C, B. Every move keeps the train fully connected, so no separate step is needed to rejoin the reversed stretch. When the stretch ends, `stretch_tail` is in its final position and becomes the new `before`.
+
+The first car may itself belong to a heavy stretch, in which case the train gets a new first car. A placeholder car in front of the train gives `before` a valid starting point and avoids handling that situation separately.
+
+```python
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass
+class Car:
+    label: str
+    weight: int
+    next: Car | None = None
+
+
+def reverse_heavy_stretches(first: Car | None, limit: int) -> Car | None:
+    placeholder = Car("", 0, first)
+    before = placeholder
+
+    while before.next:
+        if before.next.weight <= limit:
+            before = before.next
+            continue
+
+        stretch_tail = before.next
+        while stretch_tail.next and stretch_tail.next.weight > limit:
+            moved = stretch_tail.next
+            stretch_tail.next = moved.next
+            moved.next = before.next
+            before.next = moved
+
+        before = stretch_tail
+
+    return placeholder.next
+```
+
+### Complexity
+
+- Time: **O(n)**, where n is the number of cars. Each car is either passed over or moved once, with constant work.
+- Space: **O(1)** auxiliary space, since only a few pointers and one placeholder car are used.
+
+### Edge cases
+
+- An empty train has no first car, so the result is `None`.
+- A heavy stretch of one car is unchanged by the reversal.
+- If every car is heavy, the whole train is reversed.
+- A stretch at the front changes the first car, and a stretch at the back changes the last car.
+- A car whose weight equals `limit` is not heavy, so it separates the stretches on either side of it.
+
+### Test cases
+
+```python
+def build_train(cars: list[tuple[str, int]]) -> Car | None:
+    first = None
+    for label, weight in reversed(cars):
+        first = Car(label, weight, first)
+    return first
+
+
+def labels(first: Car | None) -> str:
+    result = []
+    while first:
+        result.append(first.label)
+        first = first.next
+    return "".join(result)
+
+
+train = [("A", 10), ("B", 55), ("C", 60), ("D", 20), ("E", 70), ("F", 52), ("G", 58)]
+assert labels(reverse_heavy_stretches(build_train(train), 50)) == "ACBDGFE"
+assert labels(reverse_heavy_stretches(build_train(train), 55)) == "ABCDEFG"
+assert labels(reverse_heavy_stretches(build_train(train), 0)) == "GFEDCBA"
+assert labels(reverse_heavy_stretches(build_train(train), 1_000)) == "ABCDEFG"
+
+assert reverse_heavy_stretches(None, 5) is None
+assert labels(reverse_heavy_stretches(build_train([("A", 9)]), 5)) == "A"
+
+# Stretches at both ends, separated by a car that weighs exactly the limit.
+ends = [("A", 8), ("B", 9), ("C", 5), ("D", 7), ("E", 6)]
+assert labels(reverse_heavy_stretches(build_train(ends), 5)) == "BACED"
+
+# The original cars are relinked, not replaced.
+front = build_train([("A", 8), ("B", 9)])
+back = front.next
+assert reverse_heavy_stretches(front, 5) is back
+assert back.next is front and front.next is None
+```
