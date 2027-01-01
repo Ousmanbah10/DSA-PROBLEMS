@@ -804,3 +804,100 @@ back = front.next
 assert reverse_heavy_stretches(front, 5) is back
 assert back.next is front and front.next is None
 ```
+
+
+## 2027-01-01 — Tallest boat for every canal trip length
+
+**Pattern:** Monotonic stack  
+**Difficulty:** Medium
+
+A canal passes under a row of low bridges. The list `clearances` gives the height of the gap beneath each bridge in centimeters, in the order the bridges appear along the canal. A boat fits under a bridge if its height is at most the clearance.
+
+A trip of length `k` passes under `k` consecutive bridges and may begin at any point along the canal. For every `k` from 1 to the number of bridges, find the height of the tallest boat that can complete at least one trip of that length.
+
+Return a list in which position `k - 1` holds the answer for trips of length `k`.
+
+### Examples
+
+- Input: `clearances = [4, 2, 5, 6, 3, 5]`  
+  Output: `[6, 5, 3, 3, 2, 2]`. For trips of length 2, the best choice is the pair with clearances 5 and 6, which admits a boat of height 5. A trip of length 4 can use the last four bridges, where the lowest clearance is 3.
+- Input: `clearances = [7, 7, 7]`  
+  Output: `[7, 7, 7]`. The same boat can make a trip of any length.
+
+### Constraints
+
+- `0 <= len(clearances) <= 100_000`
+- `1 <= clearances[i] <= 1_000_000_000`
+
+### Approach
+
+The tallest boat for a particular trip is set by the lowest bridge on it. Rather than checking every trip, consider each bridge and ask how long a trip can be while that bridge is still the lowest. The trip can extend in both directions until it meets a strictly lower bridge or the end of the canal.
+
+A stack finds both limits in one pass. It holds bridge indices whose clearances increase strictly from bottom to top. When a bridge arrives with a clearance no greater than the one on top, the top bridge is popped and its span is settled:
+
+- the arriving bridge marks the limit on the right;
+- the bridge now on top of the stack marks the limit on the left, or the start of the canal if the stack is empty.
+
+After the last bridge, one extra step with a clearance of zero empties the stack.
+
+When several bridges share the same clearance, an earlier one may be popped by a later one and recorded with a span that is too short. This does no harm, because the last of those equal bridges stays on the stack longer and receives the full span.
+
+Store the highest clearance recorded for each exact span length. A boat that can complete a trip of length `k + 1` can also complete one of length `k`, so a final pass from the longest length to the shortest carries the larger values down. That pass also fills in lengths that were never recorded as a span.
+
+```python
+def tallest_boats(clearances: list[int]) -> list[int]:
+    count = len(clearances)
+    tallest = [0] * count
+    stack: list[int] = []
+
+    for position in range(count + 1):
+        current = clearances[position] if position < count else 0
+
+        while stack and clearances[stack[-1]] >= current:
+            lowest = clearances[stack.pop()]
+            left_limit = stack[-1] if stack else -1
+            span = position - left_limit - 1
+            tallest[span - 1] = max(tallest[span - 1], lowest)
+
+        stack.append(position)
+
+    for index in range(count - 2, -1, -1):
+        tallest[index] = max(tallest[index], tallest[index + 1])
+
+    return tallest
+```
+
+### Complexity
+
+- Time: **O(n)**, where n is the number of bridges. Each bridge is pushed once and popped once, and the final pass is linear.
+- Space: **O(n)** for the stack and the returned list.
+
+### Edge cases
+
+- With no bridges there are no trip lengths, so the result is an empty list.
+- With one bridge, the only answer is its clearance.
+- The first answer is always the highest clearance, and the last is always the lowest.
+- When clearances only rise or only fall, the answers are the clearances in descending order.
+- Equal clearances do not block each other, so a trip may continue past a bridge of the same height.
+
+### Test cases
+
+```python
+assert tallest_boats([4, 2, 5, 6, 3, 5]) == [6, 5, 3, 3, 2, 2]
+assert tallest_boats([7, 7, 7]) == [7, 7, 7]
+
+assert tallest_boats([]) == []
+assert tallest_boats([9]) == [9]
+
+# Steadily rising and steadily falling clearances.
+assert tallest_boats([1, 2, 3, 4]) == [4, 3, 2, 1]
+assert tallest_boats([4, 3, 2, 1]) == [4, 3, 2, 1]
+
+# One low bridge in the middle limits every longer trip.
+assert tallest_boats([8, 8, 1, 8, 8]) == [8, 8, 1, 1, 1]
+
+# Equal low bridges on both sides of a higher one.
+assert tallest_boats([3, 6, 3]) == [6, 3, 3]
+
+assert tallest_boats([5] * 100_000) == [5] * 100_000
+```
